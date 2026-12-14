@@ -107,6 +107,26 @@ namespace CombatAI
         void CalculateCPRCirclingAngles(const RE::NiPoint3 &a_strafeDirection, const ActorStateData &a_state,
                                         float &a_outMinAngle, float &a_outMaxAngle);
 
+        // True when the actor uses magic: a spell or staff in either hand, or a spell being cast right now.
+        bool IsCasterActor(RE::Actor *a_actor) const;
+
+        // True when the actor is in a state where a physics launch would send it somewhere odd
+        // (flying, in the air, swimming, mounted, ragdolled, getting up, casting).
+        bool CannotLaunch(RE::Actor *a_actor) const;
+
+        // Retreat/backoff write several CPR graph variables. Rewriting them every tick restarts CPR's
+        // fallback from the actor's moving position, so a write is held for CPRHoldSeconds.
+        bool CPRWriteHeld(RE::Actor *a_actor, ActionType a_mode);
+        void MarkCPRWrite(RE::Actor *a_actor, ActionType a_mode);
+        void ForgetCPRWrite(RE::Actor *a_actor);
+
+        struct CPRWrite
+        {
+            ActionType mode = ActionType::None;
+            std::chrono::steady_clock::time_point at{};
+        };
+        std::unordered_map<RE::FormID, CPRWrite> m_cprWrites;
+
         // Dodge system
         DodgeSystem m_dodgeSystem;
         bool m_isBFCOEnabled = false;

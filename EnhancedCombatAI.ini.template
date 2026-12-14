@@ -14,6 +14,14 @@ EnableDebugLog = false
 # Recommended: 0.1 (100ms)
 ProcessingInterval = 0.1
 
+# Drive spell and staff users too (CPR backoff/retreat/circling, jump evasion).
+# false (default): mages keep the vanilla caster movement
+DriveCasters = false
+
+# Minimum seconds between rewrites of the same CPR retreat/backoff variables for one actor
+# Default: 0.75 (0 = rewrite every processing tick)
+CPRHoldSeconds = 0.75
+
 [Humanizer]
 # Base reaction delay in milliseconds (delay at level 1, reduced per level)
 # NPCs wait this long before reacting to threats

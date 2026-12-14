@@ -55,6 +55,8 @@ namespace CombatAI
                     applyLogLevel();
                 }
                 humanFloat("Processing interval (s)", &config.m_general.processingInterval, 0.01f, 1.0f, "%.2f");
+                ImGuiMCP::Checkbox("Drive spell casters (backoff, retreat, jump)", &config.m_general.driveCasters);
+                liveFloat("CPR rewrite hold (s)", &config.m_general.cprHoldSeconds, 0.0f, 5.0f, "%.2f");
                 ImGuiMCP::EndTabItem();
             }
 

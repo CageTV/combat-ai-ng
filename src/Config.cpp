@@ -69,6 +69,8 @@ namespace CombatAI
         B("General", "EnablePlugin", m_general.enablePlugin);
         B("General", "EnableDebugLog", m_general.enableDebugLog);
         D("General", "ProcessingInterval", m_general.processingInterval);
+        B("General", "DriveCasters", m_general.driveCasters);
+        D("General", "CPRHoldSeconds", m_general.cprHoldSeconds);
 
         // Humanizer
         D("Humanizer", "BaseReactionDelayMs", m_humanizer.baseReactionDelayMs);
@@ -217,6 +219,10 @@ namespace CombatAI
         m_general.enableDebugLog = a_ini.GetBoolValue("General", "EnableDebugLog", m_general.enableDebugLog);
         m_general.processingInterval =
             static_cast<float>(a_ini.GetDoubleValue("General", "ProcessingInterval", m_general.processingInterval));
+        m_general.driveCasters = a_ini.GetBoolValue("General", "DriveCasters", m_general.driveCasters);
+        m_general.cprHoldSeconds =
+            static_cast<float>(a_ini.GetDoubleValue("General", "CPRHoldSeconds", m_general.cprHoldSeconds));
+        m_general.cprHoldSeconds = ClampValue(m_general.cprHoldSeconds, 0.0f, 5.0f);
 
         // Clamp processing interval to reasonable values
         m_general.processingInterval = ClampValue(m_general.processingInterval, 0.01f, 1.0f);

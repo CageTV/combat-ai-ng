@@ -41,6 +41,28 @@ namespace CombatAI
             return false;
         }
 
+        // Spell and staff users keep the vanilla caster movement unless the user opted in: CPR backoff/retreat
+        // rewrites and the jump launch fight the caster packages and show up as snapping or flying mages.
+        if (!Config::GetInstance().GetGeneral().driveCasters && IsCasterActor(a_actor)) {
+            switch (a_decision.action) {
+            case ActionType::Retreat:
+            case ActionType::Backoff:
+            case ActionType::Strafe:
+            case ActionType::Flanking:
+            case ActionType::Advancing:
+            case ActionType::Jump:
+            case ActionType::Feint:
+                ForgetCPRWrite(a_actor);
+                return false;
+            default:
+                break;
+            }
+        }
+
+        if (a_decision.action != ActionType::Retreat && a_decision.action != ActionType::Backoff) {
+            ForgetCPRWrite(a_actor);
+        }
+
         // Reset jump variable if executing a different action
         // This prevents the jump variable from staying true when we want to do something else
         if (a_decision.action != ActionType::Jump) {
@@ -169,6 +191,12 @@ namespace CombatAI
 
         default:
             return false;
+        }
+
+        if (Config::GetInstance().GetGeneral().enableDebugLog) {
+            LOG_DEBUG("Action: actor={:08X} action={} ok={} caster={} dist={:.0f}", a_actor->GetFormID(),
+                      static_cast<int>(a_decision.action), success, IsCasterActor(a_actor),
+                      a_state.target.isValid ? a_state.target.distance : -1.0f);
         }
 
         // Some actions can still fail after their preconditions pass (for example,
@@ -449,6 +477,9 @@ namespace CombatAI
         // Try CPR fallback if available
         // NOTE: CPR fallback works for all actors (not just melee-only)
         if (IsCPRAvailable(a_actor)) {
+            if (CPRWriteHeld(a_actor, ActionType::Retreat)) {
+                return true;
+            }
             // Calculate fallback parameters
             float retreatDistance =
                 a_state.target.isValid ? a_state.target.distance : 600.0f; // Default if no valid target
@@ -458,6 +489,7 @@ namespace CombatAI
             float maxWait = 3.0f; // TODO: make configurable
 
             SetCPRFallback(a_actor, minDist, maxDist, minWait, maxWait);
+            MarkCPRWrite(a_actor, ActionType::Retreat);
             return true;
         }
 
@@ -605,16 +637,104 @@ namespace CombatAI
                 }
             }
 
-            // Check if actor is currently casting magic
-            // This is more reliable than checking left hand (which could be shield)
-            if (ActorUtils::SafeWhoIsCasting(a_actor) != 0) {
-                return false; // Actor is casting magic
+            // A spell or staff in either hand (or a spell being cast) is not a melee-only actor. Only checking the
+            // moment of casting let an idle mage count as melee-only and receive CPR circling and advancing.
+            if (IsCasterActor(a_actor)) {
+                return false;
             }
 
             return true; // Melee-only actor
         } catch (...) {
             // Actor access failed - return false to be safe (skip CPR)
             return false;
+        }
+    }
+
+    bool ActionExecutor::IsCasterActor(RE::Actor *a_actor) const
+    {
+        if (!a_actor) {
+            return false;
+        }
+        try {
+            if (ActorUtils::SafeWhoIsCasting(a_actor) != 0) {
+                return true;
+            }
+            for (bool leftHand : {false, true}) {
+                RE::TESForm *form = ActorUtils::SafeGetEquippedObject(a_actor, leftHand);
+                if (!form) {
+                    continue;
+                }
+                if (form->Is(RE::FormType::Spell)) {
+                    return true;
+                }
+                if (form->IsWeapon()) {
+                    auto weapon = form->As<RE::TESObjectWEAP>();
+                    if (weapon && weapon->IsStaff()) {
+                        return true;
+                    }
+                }
+            }
+        } catch (...) {
+            // Form access failed - treat as not a caster
+        }
+        return false;
+    }
+
+    bool ActionExecutor::CannotLaunch(RE::Actor *a_actor) const
+    {
+        if (!a_actor) {
+            return true;
+        }
+        try {
+            if (IsCasterActor(a_actor) || a_actor->IsInMidair() || a_actor->IsOnMount() || a_actor->IsDead()) {
+                return true;
+            }
+            RE::ActorState *state = ActorUtils::SafeAsActorState(a_actor);
+            if (state) {
+                if (state->GetFlyState() != RE::FLY_STATE::kNone || state->IsSwimming() ||
+                    state->GetKnockState() != RE::KNOCK_STATE_ENUM::kNormal ||
+                    state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
+                    return true;
+                }
+            }
+        } catch (...) {
+            return true;
+        }
+        return false;
+    }
+
+    bool ActionExecutor::CPRWriteHeld(RE::Actor *a_actor, ActionType a_mode)
+    {
+        const float hold = Config::GetInstance().GetGeneral().cprHoldSeconds;
+        if (!a_actor || hold <= 0.0f) {
+            return false;
+        }
+        auto it = m_cprWrites.find(a_actor->GetFormID());
+        if (it == m_cprWrites.end() || it->second.mode != a_mode) {
+            return false;
+        }
+        const std::chrono::duration<float> age = std::chrono::steady_clock::now() - it->second.at;
+        return age.count() < hold;
+    }
+
+    void ActionExecutor::MarkCPRWrite(RE::Actor *a_actor, ActionType a_mode)
+    {
+        if (!a_actor) {
+            return;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (m_cprWrites.size() > 256) {
+            for (auto it = m_cprWrites.begin(); it != m_cprWrites.end();) {
+                it = (now - it->second.at > std::chrono::seconds(30)) ? m_cprWrites.erase(it) : std::next(it);
+            }
+        }
+        m_cprWrites[a_actor->GetFormID()] = CPRWrite{a_mode, now};
+    }
+
+    void ActionExecutor::ForgetCPRWrite(RE::Actor *a_actor)
+    {
+        if (a_actor && !m_cprWrites.empty()) {
+            m_cprWrites.erase(a_actor->GetFormID());
         }
     }
 
@@ -779,24 +899,28 @@ namespace CombatAI
             return false; // Already in jump state, don't trigger again
         }
 
+        // Never launch an actor that is already off the ground, flying, swimming, mounted, casting or down.
+        if (CannotLaunch(a_actor)) {
+            return false;
+        }
+
         // Set EnhancedCombatAI_Jump to true BEFORE executing dodge
         // This allows OAR to detect it and replace the dodge animation with a jump animation
         ActorUtils::SafeSetGraphVariableBool(a_actor, "EnhancedCombatAI_Jump", true);
 
+        // The vertical impulse is only added once the dodge really started. When the dodge is refused (no stamina,
+        // no TK Dodge, ledge ahead, attack running) the actor must not be launched into the air with no animation.
+        if (!ExecuteDodge(a_actor, a_state)) {
+            ResetJumpVariable(a_actor);
+            return false;
+        }
+
         // PHYSICS JUMP IMPULSE
-        // Since we are hacking dodge to look like a jump, we need to provide the vertical movement manually.
-        // SkyRim gravity is roughly -2000 units/sec^2.
-        // A velocity of 600.0f gives a jump height of roughly h = v^2 / 2g ~= 360000 / 4000 = 90 units (approx player
-        // jump height) We also add forward momentum to make it a "leap".
-
-        // For now, let's keep it simple: Just UP. The Dodge animation has root motion for X/Y.
-        // If we add X/Y velocity here, it might compound with root motion and launch them into orbit.
-        // Let's rely on the anim for horizontal, and us for vertical.
-
+        // The dodge animation has root motion for X/Y; we provide the vertical movement.
+        // SkyRim gravity is roughly -2000 units/sec^2: 600 gives a jump height of about 90 units.
         RE::NiPoint3 jumpVelocity(0.0f, 0.0f, 600.0f); // Vertical impulse only
         ActorUtils::SafeApplyVelocity(a_actor, jumpVelocity);
-
-        return ExecuteDodge(a_actor, a_state);
+        return true;
     }
 
     void ActionExecutor::ResetJumpVariable(RE::Actor *a_actor)
@@ -883,8 +1007,12 @@ namespace CombatAI
         // Try CPR backoff if available
         // NOTE: CPR backoff works for all actors (not just melee-only)
         if (IsCPRAvailable(a_actor)) {
+            if (CPRWriteHeld(a_actor, ActionType::Backoff)) {
+                return true;
+            }
             // Enable CPR backoff
             SetCPRBackoff(a_actor, 1.5f);
+            MarkCPRWrite(a_actor, ActionType::Backoff);
             return true;
         }
 

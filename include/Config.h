@@ -20,6 +20,8 @@ namespace CombatAI
             bool enablePlugin = true;
             bool enableDebugLog = false;
             float processingInterval = 0.1f;
+            bool driveCasters = false;      // false: spell/staff users keep vanilla movement (no CPR backoff/retreat, no jump)
+            float cprHoldSeconds = 0.75f;   // minimum time between rewrites of the same CPR retreat/backoff variables
         };
 
         struct HumanizerSettings

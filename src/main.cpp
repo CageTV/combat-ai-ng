@@ -32,7 +32,7 @@ extern "C" __declspec(dllexport) bool __cdecl SKSEPlugin_Load(const SKSE::LoadIn
     spdlog::set_default_logger(std::move(loggerPtr));
 
     // Initialize logger
-    LOG_INFO("EnhancedCombatAI v{} loading...", "1.9.0");
+    LOG_INFO("EnhancedCombatAI v{} loading...", "1.9.2");
 
     // Load configuration
     auto &config = CombatAI::Config::GetInstance();
