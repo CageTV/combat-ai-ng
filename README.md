@@ -1,5 +1,14 @@
 # EnhancedCombatAI
 
+## This fork: Skyrim 1.7.104
+
+A fork of [tavvfiq/combat-ai-ng](https://github.com/tavvfiq/combat-ai-ng), built on alandtse's CommonLibSSE-NG.
+
+**Install:** install the original [Enhanced Combat AI](https://www.nexusmods.com/skyrimspecialedition/mods/169257) first, then install this release as a separate mod that overwrites it. The release holds only the DLL, so your INI and the animations stay those of the original.
+
+Changes are listed under "Fork 1.9.2" in [CHANGELOG.md](CHANGELOG.md).
+
+
 A SKSE plugin that enhances Skyrim's combat AI to make NPCs more reactive and tactical, moving beyond probability-based combat styles.
 
 ## Features
